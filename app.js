@@ -208,6 +208,20 @@ function formatarPrecoSemPrefixo(valor) {
   });
 }
 
+// ---------------- Ocultar preço (ideia do Leonardo, 07/12/2026) ----------------
+// Duas formas de ligar: (1) o vendedor liga pelo Menu do vendedor — não
+// fica salvo, reseta ao atualizar a página; (2) o link tem "&zero" (ou
+// "?zero") no final — fica sempre ligado pra quem abrir esse link
+// específico, sem depender de nada salvo. Ligando por qualquer uma das
+// duas, o preço some de TUDO: tela, carrinho (inclusive o aviso de
+// "Pedido mínimo R$X"), "Gerar PDF"/"Gerar Imagem", "PDF do pedido" e a
+// mensagem que vai pro WhatsApp.
+let PRECO_OCULTO_MANUAL = false;
+let PRECO_OCULTO_LINK = false;
+function precoOculto() {
+  return PRECO_OCULTO_MANUAL || PRECO_OCULTO_LINK;
+}
+
 // ---------------- MINIATURA DA FOTO (lista de produtos) ----------------
 // A lista de produtos mostra a foto bem pequena (60px), mas a foto
 // original salva é grande (pra não perder qualidade no PDF/Imagem/zoom,
@@ -514,10 +528,17 @@ function renderizarAbas() {
   // Leonardo) — é só o texto; o filtro dos itens continua usando o nome de
   // categoria de verdade, então nada quebra.
   // Só mostra a categoria do grupo (Martins/Parceiros) escolhido ali em cima.
-  const abas = categoriasDoGrupo(GRUPO_ATIVO).map((c) => ({
-    key: c,
-    label: AREA_VENDEDOR === "SC" && RENOMEAR_ABA_SC[c] ? RENOMEAR_ABA_SC[c] : c,
-  }));
+  // Com o preço oculto, a aba não mostra o "R$ X,XX" do pedido mínimo
+  // embutido no nome (mesmo texto que já some do carrinho/PDF/WhatsApp) —
+  // senão um link "sem preço" mandado pra um cliente ainda mostraria um
+  // valor em R$ logo na primeira tela.
+  const abas = categoriasDoGrupo(GRUPO_ATIVO).map((c) => {
+    const rotulo = AREA_VENDEDOR === "SC" && RENOMEAR_ABA_SC[c] ? RENOMEAR_ABA_SC[c] : c;
+    return {
+      key: c,
+      label: precoOculto() ? rotulo.replace(/\s*R\$\s?[\d.,]+/, "").trim() : rotulo,
+    };
+  });
 
   const nav = document.getElementById("categoria-tabs");
   // Guarda onde a barra estava antes de redesenhar (redesenhar zera a
@@ -628,7 +649,7 @@ function renderizarItens() {
               ${item.codigo_barras ? `<span class="divisor"></span><span>Barras ${escapeHtml(item.codigo_barras)}</span>` : ""}
             </div>
             <div class="item-acao-linha">
-              <div class="item-preco">${formatarPreco(item.preco)}</div>
+              ${precoOculto() ? "" : `<div class="item-preco">${formatarPreco(item.preco)}</div>`}
               ${interessado
                 ? `<div class="item-qty" data-codigo="${escapeAttr(item.codigo)}">
                      <button type="button" class="btn-dec" aria-label="Diminuir quantidade">−</button>
@@ -841,7 +862,7 @@ function renderizarCarrinho() {
   }
 
   lista.innerHTML = grupos.map((grupo) => {
-    const minimo = pedidoMinimoDaCategoria(grupo.categoria);
+    const minimo = precoOculto() ? null : pedidoMinimoDaCategoria(grupo.categoria);
     const linhasItens = grupo.itens.map((item) => {
       const qty = QTY.get(item.codigo) || 0;
       return `
@@ -849,7 +870,7 @@ function renderizarCarrinho() {
           <div class="carrinho-item-info">
             <p class="carrinho-item-nome">${escapeHtml(item.descricao)}</p>
             <p class="carrinho-item-codigo">Cód. ${escapeHtml(item.codigo)}</p>
-            <p class="carrinho-item-preco">${formatarPreco(item.preco)} cada</p>
+            ${precoOculto() ? "" : `<p class="carrinho-item-preco">${formatarPreco(item.preco)} cada</p>`}
           </div>
           <div class="item-qty" data-codigo="${escapeAttr(item.codigo)}">
             <button type="button" class="btn-dec" aria-label="Diminuir quantidade">−</button>
@@ -1232,26 +1253,28 @@ function desenharGradeDeCartoes(ctx, itens, imagensCarregadas, opcoes) {
     // Selo vazado (contorno preto, fundo branco) — mesmo efeito de etiqueta
     // de preço, só que sem a área preta sólida, pra gastar bem menos tinta
     // preta na hora de imprimir (pedido explícito dos vendedores).
-    ctx.lineWidth = 2.6;
-    ctx.strokeStyle = "#161513";
-    ctx.fillStyle = "#FFFFFF";
-    desenharRetanguloArredondado(ctx, xBadge, yBadge, larguraBadge, alturaBadge, 10);
-    ctx.fill();
-    ctx.stroke();
+    if (!precoOculto()) {
+      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = "#161513";
+      ctx.fillStyle = "#FFFFFF";
+      desenharRetanguloArredondado(ctx, xBadge, yBadge, larguraBadge, alturaBadge, 10);
+      ctx.fill();
+      ctx.stroke();
 
-    ctx.fillStyle = "#161513";
-    ctx.font = "700 15.7px 'Work Sans', sans-serif";
-    ctx.textAlign = "left";
-    ctx.fillText("R$", xBadge + 11, yBadge + 16);
-    ctx.textAlign = "right";
-    ctx.fillStyle = "#78756E";
-    ctx.fillText("unid", xBadge + larguraBadge - 11, yBadge + 16);
+      ctx.fillStyle = "#161513";
+      ctx.font = "700 15.7px 'Work Sans', sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText("R$", xBadge + 11, yBadge + 16);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#78756E";
+      ctx.fillText("unid", xBadge + larguraBadge - 11, yBadge + 16);
 
-    ctx.fillStyle = "#161513";
-    ctx.font = "italic 900 35.6px 'Montserrat', sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(precoTexto, x + larguraCard / 2, yBadge + alturaBadge - 14);
-    ctx.textAlign = "left";
+      ctx.fillStyle = "#161513";
+      ctx.font = "italic 900 35.6px 'Montserrat', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(precoTexto, x + larguraCard / 2, yBadge + alturaBadge - 14);
+      ctx.textAlign = "left";
+    }
   });
 }
 
@@ -1602,22 +1625,24 @@ document.getElementById("btn-gerar-pdf").addEventListener("click", async () => {
       // Selo vazado (contorno preto, fundo branco) — mesmo efeito de etiqueta
       // de preço, só que sem a área preta sólida, pra gastar bem menos tinta
       // preta na hora de imprimir (pedido explícito dos vendedores).
-      doc.setDrawColor(22, 21, 19);
-      doc.setFillColor(255, 255, 255);
-      doc.setLineWidth(0.35);
-      doc.roundedRect(xBadge, yBadge, larguraBadge, alturaBadge, 1.6, 1.6, "FD");
+      if (!precoOculto()) {
+        doc.setDrawColor(22, 21, 19);
+        doc.setFillColor(255, 255, 255);
+        doc.setLineWidth(0.35);
+        doc.roundedRect(xBadge, yBadge, larguraBadge, alturaBadge, 1.6, 1.6, "FD");
 
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(6.6);
-      doc.setTextColor(22, 21, 19);
-      doc.text("R$", xBadge + 2, yBadge + 3.4);
-      doc.setTextColor(120, 117, 110);
-      doc.text("unid", xBadge + larguraBadge - 2, yBadge + 3.4, { align: "right" });
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(6.6);
+        doc.setTextColor(22, 21, 19);
+        doc.text("R$", xBadge + 2, yBadge + 3.4);
+        doc.setTextColor(120, 117, 110);
+        doc.text("unid", xBadge + larguraBadge - 2, yBadge + 3.4, { align: "right" });
 
-      doc.setFont("helvetica", "bolditalic");
-      doc.setFontSize(15);
-      doc.setTextColor(22, 21, 19);
-      doc.text(precoTexto, x + larguraCard / 2, yBadge + alturaBadge - 3, { align: "center" });
+        doc.setFont("helvetica", "bolditalic");
+        doc.setFontSize(15);
+        doc.setTextColor(22, 21, 19);
+        doc.text(precoTexto, x + larguraCard / 2, yBadge + alturaBadge - 3, { align: "center" });
+      }
 
       coluna++;
       if (coluna === colunas) {
@@ -1656,10 +1681,15 @@ document.getElementById("btn-enviar-pedido").addEventListener("click", () => {
 
   const nomeLoja = document.getElementById("input-loja").value.trim();
 
+  const oculto = precoOculto();
   const blocos = grupos.map((grupo) => {
-    const minimo = pedidoMinimoDaCategoria(grupo.categoria);
+    const minimo = oculto ? null : pedidoMinimoDaCategoria(grupo.categoria);
     const tituloGrupo = tituloGrupoCarrinho(grupo.categoria).toUpperCase();
-    const linhas = grupo.itens.map((i) => `Cód: ${i.codigo} | Qtd: ${QTY.get(i.codigo)} | ${formatarPreco(i.preco)}`);
+    const linhas = grupo.itens.map((i) =>
+      oculto
+        ? `Cód: ${i.codigo} | Qtd: ${QTY.get(i.codigo)}`
+        : `Cód: ${i.codigo} | Qtd: ${QTY.get(i.codigo)} | ${formatarPreco(i.preco)}`
+    );
     return `- *${tituloGrupo}*${minimo ? ` (Pedido mínimo ${minimo})` : ""}\n${linhas.join("\n")}`;
   });
 
@@ -1668,7 +1698,7 @@ document.getElementById("btn-enviar-pedido").addEventListener("click", () => {
     (nomeLoja ? `_Loja: ${nomeLoja}_\n` : "") +
     `_Olá! tenho interesse nestes itens:_\n\n` +
     blocos.join("\n\n") +
-    `\n\n_(Preço final combinado direto com o vendedor, considerando a fração mínima de cada item.)_`;
+    (oculto ? "" : `\n\n_(Preço final combinado direto com o vendedor, considerando a fração mínima de cada item.)_`);
 
   const url = `https://wa.me/${VENDEDOR_WHATSAPP}?text=${encodeURIComponent(mensagem)}`;
   window.open(url, "_blank");
@@ -1760,7 +1790,7 @@ document.getElementById("btn-pdf-pedido").addEventListener("click", () => {
     grupos.forEach((grupo) => {
       novaPaginaSeNecessario(14);
 
-      const minimo = pedidoMinimoDaCategoria(grupo.categoria);
+      const minimo = precoOculto() ? null : pedidoMinimoDaCategoria(grupo.categoria);
       doc.setFont("helvetica", "bolditalic");
       doc.setFontSize(12);
       doc.setTextColor(11, 87, 68);
@@ -1786,10 +1816,12 @@ document.getElementById("btn-pdf-pedido").addEventListener("click", () => {
         doc.setTextColor(130, 130, 130);
         doc.text(`Cód. ${item.codigo}  •  Qtd: ${QTY.get(item.codigo)}`, margemX, y + 4.4);
 
-        doc.setFont("helvetica", "bold");
-        doc.setFontSize(10.5);
-        doc.setTextColor(14, 107, 84);
-        doc.text(formatarPreco(item.preco), margemX + larguraUtil, y, { align: "right" });
+        if (!precoOculto()) {
+          doc.setFont("helvetica", "bold");
+          doc.setFontSize(10.5);
+          doc.setTextColor(14, 107, 84);
+          doc.text(formatarPreco(item.preco), margemX + larguraUtil, y, { align: "right" });
+        }
 
         y += 9.5;
       });
@@ -1797,11 +1829,13 @@ document.getElementById("btn-pdf-pedido").addEventListener("click", () => {
       y += 3.5;
     });
 
-    novaPaginaSeNecessario(10);
-    doc.setFont("helvetica", "italic");
-    doc.setFontSize(8.5);
-    doc.setTextColor(140, 140, 140);
-    doc.text("Preços sujeitos a confirmação — o pedido é combinado direto com o vendedor.", margemX, y);
+    if (!precoOculto()) {
+      novaPaginaSeNecessario(10);
+      doc.setFont("helvetica", "italic");
+      doc.setFontSize(8.5);
+      doc.setTextColor(140, 140, 140);
+      doc.text("Preços sujeitos a confirmação — o pedido é combinado direto com o vendedor.", margemX, y);
+    }
 
     const dataArquivo = new Date().toISOString().slice(0, 10);
     doc.save(`pre-pedido-ofertas-da-semana-${dataArquivo}.pdf`);
@@ -1815,6 +1849,8 @@ document.getElementById("btn-pdf-pedido").addEventListener("click", () => {
 
 // ---------------- BOOT ----------------
 async function iniciar() {
+  PRECO_OCULTO_LINK = new URLSearchParams(window.location.search).has("zero");
+
   const slug = pegarSlugDaUrl();
   if (!slug) {
     mostrarEstado("tela-erro");
@@ -2389,13 +2425,76 @@ async function copiarLinkDoVendedor() {
   }
 }
 
+function atualizarBotaoOcultarPreco() {
+  const btn = document.getElementById("btn-ocultar-preco");
+  if (!btn) return;
+  btn.textContent = PRECO_OCULTO_MANUAL ? "👁️ Mostrar preço" : "🙈 Ocultar preço";
+  btn.classList.toggle("menu-vendedor-opcao-ativa", precoOculto());
+}
+
+function alternarOcultarPreco() {
+  if (PRECO_OCULTO_LINK) {
+    fecharMenuVendedor();
+    mostrarAvisoVendedor("Esse link já é sem preço. Pra ver preço, use seu link normal (sem o &zero).", 4000);
+    return;
+  }
+  PRECO_OCULTO_MANUAL = !PRECO_OCULTO_MANUAL;
+  atualizarBotaoOcultarPreco();
+  fecharMenuVendedor();
+  renderizarAbas();
+  renderizarItens();
+  if (!document.getElementById("tela-carrinho").hidden) renderizarCarrinho();
+  mostrarAvisoVendedor(
+    PRECO_OCULTO_MANUAL
+      ? "Preço oculto. Atualizar a página volta a mostrar o preço."
+      : "Preço visível de novo."
+  );
+}
+
+function linkSemPrecoDoVendedor() {
+  const base = linkDoVendedor();
+  if (/[?&]zero(?:=|&|$)/.test(base)) return base;
+  return base + (base.includes("?") ? "&zero" : "?zero");
+}
+
+async function copiarLinkSemPrecoDoVendedor() {
+  const link = linkSemPrecoDoVendedor();
+  let copiou = false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(link);
+      copiou = true;
+    }
+  } catch (erro) { /* tenta o jeito antigo abaixo */ }
+  if (!copiou) {
+    try {
+      const campo = document.createElement("textarea");
+      campo.value = link;
+      campo.setAttribute("readonly", "");
+      campo.style.position = "fixed";
+      campo.style.opacity = "0";
+      document.body.appendChild(campo);
+      campo.select();
+      copiou = document.execCommand("copy");
+      campo.remove();
+    } catch (erro) { copiou = false; }
+  }
+  fecharMenuVendedor();
+  if (copiou) {
+    mostrarAvisoVendedor("Link sem preço copiado! Agora é só colar no WhatsApp.");
+  } else {
+    mostrarAvisoVendedor("Seu link sem preço: " + link, 8000);
+  }
+}
+
 function eIphone() {
   const ua = navigator.userAgent || "";
   return /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
 }
 
-// Os 6 passos do tutorial do vendedor — mesmos textos nos 5 catálogos
-// (aprovados pelo Leonardo em 14/11/2026).
+// Os 7 passos do tutorial do vendedor — mesmos textos nos 5 catálogos
+// (aprovados pelo Leonardo em 14/11/2026, com o passo do Ocultar preço
+// aprovado em 07/12/2026).
 function montarPassosTourVendedor() {
   const salvarTela = eIphone()
     ? `No <b>Safari</b>, toque em <b>Compartilhar</b> (o quadradinho com a setinha ↑) e escolha <b>Adicionar à Tela de Início</b>. Assim seu catálogo fica no celular, com o ícone dele, e você nunca perde seu link!`
@@ -2408,7 +2507,7 @@ function montarPassosTourVendedor() {
     {
       alvo: () => [document.getElementById("btn-gerar-pdf"), document.getElementById("btn-gerar-png")]
         .map((b) => b && b.closest(".acao-cabecalho")).filter(Boolean),
-      texto: () => `Escolha os produtos que quer oferecer e toque em <b>PDF</b> ou <b>Imagem</b>. Sai pronto, com a sua foto e os preços, pra mandar aos clientes. A <b>Imagem</b> cabe até <b>16 produtos</b>; no <b>PDF</b> você coloca quantos quiser.`,
+      texto: () => `Escolha os produtos que quer oferecer e toque em <b>PDF</b> ou <b>Imagem</b>. Sai pronto, com a sua foto e os preços, pra mandar aos clientes. A <b>Imagem</b> cabe até <b>16 produtos</b>; no <b>PDF</b> você coloca quantos quiser. Quer mandar <b>sem preço</b>? Já já eu te mostro.`,
     },
     {
       alvo: () => document.getElementById("btn-ir-carrinho"), botaoCarrinho: true,
@@ -2417,6 +2516,10 @@ function montarPassosTourVendedor() {
     {
       alvo: () => document.getElementById("vendedor-foto-wrap"), redondo: true,
       texto: () => `Sempre que precisar do seu link, <b>segure a sua foto</b> e toque em <b>Copiar meu link</b>. Aí é só colar no WhatsApp.`,
+    },
+    {
+      alvo: () => document.getElementById("vendedor-foto-wrap"), redondo: true,
+      texto: () => `No seu menu também tem o <b>Ocultar preço</b>: ligado, o preço some de tudo, da tela, do carrinho, do PDF e da Imagem. Se atualizar a página, volta ao normal. E o <b>Copiar link sem preço</b> manda um link que nunca mostra preço pra aquele cliente.`,
     },
     {
       alvo: () => document.body, centro: true,
@@ -2439,12 +2542,15 @@ function iniciarTourVendedor() {
 
 function ligarMenuVendedor() {
   document.getElementById("btn-copiar-link").addEventListener("click", copiarLinkDoVendedor);
+  document.getElementById("btn-ocultar-preco").addEventListener("click", alternarOcultarPreco);
+  document.getElementById("btn-copiar-link-sem-preco").addEventListener("click", copiarLinkSemPrecoDoVendedor);
   document.getElementById("btn-tour-vendedor").addEventListener("click", iniciarTourVendedor);
   document.getElementById("btn-fechar-menu-vendedor").addEventListener("click", fecharMenuVendedor);
   document.getElementById("menu-vendedor-fundo").addEventListener("click", fecharMenuVendedor);
   window.addEventListener("resize", () => {
     if (!document.getElementById("menu-vendedor").hidden) posicionarMenuVendedor();
   });
+  atualizarBotaoOcultarPreco();
 }
 
 document.addEventListener("DOMContentLoaded", iniciar);

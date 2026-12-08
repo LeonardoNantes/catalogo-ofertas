@@ -1058,6 +1058,10 @@ button { font-family: inherit; cursor: pointer; }
   background: var(--cor-fundo, #f4f4f6);
   cursor: pointer;
 }
+.menu-vendedor-opcao-ativa {
+  background: var(--cor-primaria, #0d2c4a);
+  color: #fff;
+}
 .menu-vendedor-fechar {
   border: none;
   background: none;
