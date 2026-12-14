@@ -153,6 +153,14 @@ async function buscarOfertaAtual(area) {
     const { semana_inicio, semana_fim } = semanas[0];
     periodoPorGrupo[grupo] = { semanaInicio: semana_inicio, semanaFim: semana_fim };
 
+    // "ordem" sozinho não é suficiente pra paginar (ver buscarTudoPaginado):
+    // a maioria dos itens tem ordem=0 (empatados), e com empate o Postgres
+    // não garante a mesma ordem entre uma chamada de página e outra — então
+    // a página 2 podia repetir itens que já tinham vindo na página 1 (bug
+    // reportado pelo Leonardo em 14/12/2026: itens duplicados no catálogo).
+    // "codigo" como critério de desempate resolve: é único por área+semana
+    // (confirmado contra o banco), então a ordem fica sempre igual entre
+    // uma chamada e outra, não importa quantas páginas precisar buscar.
     const itensDoGrupo = await buscarTudoPaginado(() =>
       getClient()
         .from("ofertas_semana")
@@ -161,6 +169,7 @@ async function buscarOfertaAtual(area) {
         .in("categoria", categoriasDoGrupoAtual)
         .eq("semana_inicio", semana_inicio)
         .order("ordem", { ascending: true })
+        .order("codigo", { ascending: true })
     );
     todosItens = todosItens.concat(itensDoGrupo);
   }
@@ -176,8 +185,12 @@ async function anexarFotosDosProdutos(itens) {
   if (itens.length === 0) return itens;
   try {
     const codigos = itens.map((i) => i.codigo);
+    // Mesmo cuidado da busca de itens acima: sem nenhum "order" aqui, a
+    // paginação (quando passa de 1000 códigos) também corria risco de
+    // pular ou repetir fotos entre uma página e outra — "codigo" como
+    // critério fixo deixa a ordem sempre igual entre as chamadas.
     const data = await buscarTudoPaginado(() =>
-      getClient().from("ofertas_fotos").select("codigo, foto_url").in("codigo", codigos)
+      getClient().from("ofertas_fotos").select("codigo, foto_url").in("codigo", codigos).order("codigo", { ascending: true })
     );
     const fotoPorCodigo = new Map(data.map((f) => [f.codigo, f.foto_url]));
     return itens.map((item) => ({ ...item, foto_url: fotoPorCodigo.get(item.codigo) || null }));
