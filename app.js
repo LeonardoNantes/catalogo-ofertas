@@ -455,31 +455,39 @@ function centralizarAbaAtiva(nav) {
   nav.scrollTo({ left: Math.max(0, alvo), behavior: "smooth" });
 }
 
-// Ordem fixa de categorias pedida pelo Leonardo — vale só pra Área SC.
-// Categorias fora dessa lista (e qualquer área que não seja SC) continuam
-// em ordem alfabética, depois das que estão aqui.
-const ORDEM_CATEGORIAS_SC = ["Top da Semana", "Black November", "Mercearia Salgada", "Mercearia Doce", "Bebidas", "Bomboniere", "Limpeza", "Higiene", "Higiene Oral", "Higiene Deo", "Higiene Infantil", "Beleza", "Beleza Cabelo", "Beleza Corpo", "Pet", "Agrovet", "Automotivo", "Material Elétrico", "Material Hidráulico", "Brinquedos"];
-// Nome que aparece na aba pra Área SC (texto só — a categoria de verdade,
-// usada pra filtrar os itens, continua a mesma do lado esquerdo).
-const RENOMEAR_ABA_SC = {
+// Ordem fixa de categorias pedida pelo Leonardo — vale pra QUALQUER área
+// (antes, 14/12/2026, valia só pra Área SC; generalizada a pedido dele pra
+// SC/MG/PR mostrarem sempre a mesma sequência de abas, inclusive a aba de
+// oferta especial que é renomeada conforme a semana — ex: "Black November"
+// virando "Black Natal" — basta mudar o nome UMA vez aqui que já vale pras
+// três áreas de uma vez, sem precisar repetir em cada uma). Categorias fora
+// dessa lista (em qualquer área, inclusive uma com categorias totalmente
+// diferentes, tipo Cernutti por indústria) continuam em ordem alfabética,
+// depois das que estão aqui — então uma área que nunca usa esses nomes não
+// é afetada por essa lista.
+const ORDEM_FIXA_CATEGORIAS = ["Top da Semana", "Black November", "Mercearia Salgada", "Mercearia Doce", "Bebidas", "Bomboniere", "Limpeza", "Higiene", "Higiene Oral", "Higiene Deo", "Higiene Infantil", "Beleza", "Beleza Cabelo", "Beleza Corpo", "Pet", "Agrovet", "Automotivo", "Material Elétrico", "Material Hidráulico", "Brinquedos"];
+// Nome que aparece na aba (texto só — a categoria de verdade, usada pra
+// filtrar os itens, continua a mesma do lado esquerdo) — também vale pra
+// qualquer área, desde 14/12/2026.
+const RENOMEAR_ABA = {
   "Brinquedos & Bazar": "Bazar",
   "Danilla Foods": "Danilla R$600,00",
   "GauchaFarma": "Gaucha R$250,00",
   "Hayamax": "Hayamax R$400,00",
 };
-function compararCategoriasSC(a, b) {
-  const ia = ORDEM_CATEGORIAS_SC.indexOf(a);
-  const ib = ORDEM_CATEGORIAS_SC.indexOf(b);
+function compararCategorias(a, b) {
+  const ia = ORDEM_FIXA_CATEGORIAS.indexOf(a);
+  const ib = ORDEM_FIXA_CATEGORIAS.indexOf(b);
   if (ia !== -1 && ib !== -1) return ia - ib;
   if (ia !== -1) return -1;
   if (ib !== -1) return 1;
   return a.localeCompare(b, "pt-BR");
 }
 
-// Nome da aba/categoria, já trocado pelo texto da Área SC quando existir
-// (RENOMEAR_ABA_SC) — mesmo texto que já aparece na aba.
+// Nome da aba/categoria, já trocado pelo texto de RENOMEAR_ABA quando existir
+// (vale pra qualquer área) — mesmo texto que já aparece na aba.
 function rotuloCategoria(categoria) {
-  return AREA_VENDEDOR === "SC" && RENOMEAR_ABA_SC[categoria] ? RENOMEAR_ABA_SC[categoria] : categoria;
+  return RENOMEAR_ABA[categoria] ? RENOMEAR_ABA[categoria] : categoria;
 }
 
 // Algumas categorias são "sellers" com pedido mínimo próprio (Danilla,
@@ -508,11 +516,11 @@ function tituloGrupoCarrinho(categoria) {
 function categoriasOrdenadasPresentes() {
   return Array.from(new Set(TODOS_ITENS.map((i) => i.categoria)))
     .filter(Boolean)
-    .sort(AREA_VENDEDOR === "SC" ? compararCategoriasSC : (a, b) => a.localeCompare(b, "pt-BR"));
+    .sort(compararCategorias);
 }
 
 // ---------------- GRUPO: Martins x Parceiros ----------------
-// Toda categoria cujo nome de aba (depois do RENOMEAR_ABA_SC, quando vale)
+// Toda categoria cujo nome de aba (depois do RENOMEAR_ABA, quando vale)
 // termina com um valor em R$ é "parceiro" — é o mesmo sinal que já usamos
 // pro selo de "Pedido mínimo" no carrinho (pedidoMinimoDaCategoria). O
 // resto é "martins". Funciona em qualquer área: nas que não têm nenhuma
@@ -536,17 +544,18 @@ function renderizarAbas() {
   // as 10 fixas de CATEGORIAS_INFO — pra categoria nova criada no Painel
   // de Preços também aparecer aqui (ela só não tem cor/ícone específicos,
   // usa o visual genérico de "Outros" via infoCategoria/iconeCategoria).
-  // Área SC segue a ordem fixa do Leonardo; as outras áreas, ordem alfabética.
-  // Na Área SC, algumas categorias aparecem com outro texto na aba (pedido do
-  // Leonardo) — é só o texto; o filtro dos itens continua usando o nome de
-  // categoria de verdade, então nada quebra.
+  // Toda área segue a mesma ordem fixa do Leonardo (ORDEM_FIXA_CATEGORIAS) pras
+  // categorias que estiverem nela; o resto cai em ordem alfabética.
+  // Algumas categorias aparecem com outro texto na aba (pedido do Leonardo,
+  // RENOMEAR_ABA) — é só o texto; o filtro dos itens continua usando o nome
+  // de categoria de verdade, então nada quebra.
   // Só mostra a categoria do grupo (Martins/Parceiros) escolhido ali em cima.
   // Com o preço oculto, a aba não mostra o "R$ X,XX" do pedido mínimo
   // embutido no nome (mesmo texto que já some do carrinho/PDF/WhatsApp) —
   // senão um link "sem preço" mandado pra um cliente ainda mostraria um
   // valor em R$ logo na primeira tela.
   const abas = categoriasDoGrupo(GRUPO_ATIVO).map((c) => {
-    const rotulo = AREA_VENDEDOR === "SC" && RENOMEAR_ABA_SC[c] ? RENOMEAR_ABA_SC[c] : c;
+    const rotulo = RENOMEAR_ABA[c] ? RENOMEAR_ABA[c] : c;
     return {
       key: c,
       label: precoOculto() ? rotulo.replace(/\s*R\$\s?[\d.,]+/, "").trim() : rotulo,
@@ -853,7 +862,7 @@ function agruparCarrinhoPorCategoria() {
     porCategoria.get(item.categoria).push(item);
   });
   const categoriasOrdenadas = Array.from(porCategoria.keys())
-    .sort(AREA_VENDEDOR === "SC" ? compararCategoriasSC : (a, b) => a.localeCompare(b, "pt-BR"));
+    .sort(compararCategorias);
   return categoriasOrdenadas.map((categoria) => ({
     categoria,
     itens: porCategoria.get(categoria).sort((a, b) => a.descricao.localeCompare(b.descricao, "pt-BR")),
