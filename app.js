@@ -168,6 +168,10 @@ async function buscarOfertaAtual(area) {
         .eq("area", area)
         .in("categoria", categoriasDoGrupoAtual)
         .eq("semana_inicio", semana_inicio)
+        // Mix fixo (17/12/2026): item marcado como "Oculto" no Painel de
+        // Preços (ex.: sem estoque) não aparece pro cliente — nem na lista,
+        // nem na busca, PDF ou imagem, que usam esta mesma lista.
+        .eq("ativo", true)
         .order("ordem", { ascending: true })
         .order("codigo", { ascending: true })
     );
