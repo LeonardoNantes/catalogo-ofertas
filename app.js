@@ -184,14 +184,23 @@ async function buscarOfertaAtual(area) {
 async function anexarFotosDosProdutos(itens) {
   if (itens.length === 0) return itens;
   try {
-    const codigos = itens.map((i) => i.codigo);
-    // Mesmo cuidado da busca de itens acima: sem nenhum "order" aqui, a
-    // paginação (quando passa de 1000 códigos) também corria risco de
-    // pular ou repetir fotos entre uma página e outra — "codigo" como
-    // critério fixo deixa a ordem sempre igual entre as chamadas.
-    const data = await buscarTudoPaginado(() =>
-      getClient().from("ofertas_fotos").select("codigo, foto_url").in("codigo", codigos).order("codigo", { ascending: true })
-    );
+    const codigos = [...new Set(itens.map((i) => i.codigo))];
+    // Busca as fotos em lotes de 500 códigos. Antes ia tudo numa chamada só,
+    // e a lista de códigos vai dentro do endereço da consulta: com mais de
+    // ~2.500 itens na semana o endereço ficava grande demais, o banco
+    // respondia "Bad Request" e o catálogo inteiro ficava sem foto (visto
+    // em 17/12/2026 ao incluir o mix do Bazar). Em lotes não há limite.
+    // Mesmo cuidado da busca de itens acima: "codigo" como ordem fixa evita
+    // pular ou repetir fotos entre uma página e outra.
+    const TAMANHO_LOTE = 500;
+    let data = [];
+    for (let i = 0; i < codigos.length; i += TAMANHO_LOTE) {
+      const lote = codigos.slice(i, i + TAMANHO_LOTE);
+      const parte = await buscarTudoPaginado(() =>
+        getClient().from("ofertas_fotos").select("codigo, foto_url").in("codigo", lote).order("codigo", { ascending: true })
+      );
+      data = data.concat(parte);
+    }
     const fotoPorCodigo = new Map(data.map((f) => [f.codigo, f.foto_url]));
     return itens.map((item) => ({ ...item, foto_url: fotoPorCodigo.get(item.codigo) || null }));
   } catch (erro) {
