@@ -675,7 +675,7 @@ function renderizarItens() {
       const qty = QTY.get(item.codigo) || 0;
       const interessado = qty > 0;
       return `
-        <div class="item-card" style="background: ${info.bg};">
+        <div class="item-card" data-item-codigo="${escapeAttr(item.codigo)}" style="background: ${info.bg};">
           <div class="item-icone${item.foto_url ? " tem-foto" : ""}"${item.foto_url ? ` data-foto="${escapeAttr(item.foto_url)}"` : ""}>${item.foto_url ? `<img class="item-foto-miniatura" src="${escapeAttr(urlMiniatura(item.foto_url))}" data-original="${escapeAttr(item.foto_url)}" alt="" loading="lazy">` : iconeCategoria(item.categoria, info.fg)}</div>
           <div class="item-corpo">
             <div class="item-descricao">${escapeHtml(item.descricao)}</div>
@@ -685,6 +685,8 @@ function renderizarItens() {
             </div>
             <div class="item-acao-linha">
               ${precoOculto() ? "" : `<div class="item-preco">${formatarPreco(item.preco)}</div>`}
+              <div class="item-acao-direita">
+              <button type="button" class="item-compartilhar" data-codigo="${escapeAttr(item.codigo)}" aria-label="Compartilhar este produto" title="Compartilhar">${ICONE_COMPARTILHAR}</button>
               ${interessado
                 ? `<div class="item-qty" data-codigo="${escapeAttr(item.codigo)}">
                      <button type="button" class="btn-dec" aria-label="Diminuir quantidade">−</button>
@@ -694,6 +696,7 @@ function renderizarItens() {
                      <button type="button" class="btn-inc" aria-label="Aumentar quantidade">+</button>
                    </div>`
                 : `<button type="button" class="item-interesse-pill" data-codigo="${escapeAttr(item.codigo)}">Tenho interesse</button>`}
+              </div>
             </div>
           </div>
         </div>
@@ -727,6 +730,9 @@ function renderizarItens() {
   });
   lista.querySelectorAll(".item-interesse-pill").forEach((btn) => {
     btn.addEventListener("click", () => toggleInteresse(btn.dataset.codigo));
+  });
+  lista.querySelectorAll(".item-compartilhar").forEach((btn) => {
+    btn.addEventListener("click", () => compartilharItem(btn.dataset.codigo));
   });
   // Se a miniatura ainda não existir (foto nova, ainda não processada),
   // cai sozinho pra foto original — nunca fica sem mostrar nada.
@@ -1882,6 +1888,119 @@ document.getElementById("btn-pdf-pedido").addEventListener("click", () => {
   }
 });
 
+// ---------------- COMPARTILHAR UM PRODUTO (ideia do Leonardo, 18/12/2026) ----------------
+// Cada produto tem um botão de compartilhar. Ele manda uma mensagem pronta
+// (nome, preço e link) com o link do MESMO vendedor, só que apontando pro
+// produto: ...?v=<vendedor>&item=<código>. Quem abre esse link cai no
+// catálogo normal do vendedor, já na aba do produto, com ele destacado — e
+// pode continuar olhando o resto. A prévia do link no WhatsApp (foto, nome e
+// preço do produto) é montada no servidor, em api/catalogo.js.
+// Aparece pra todo mundo (cliente também pode passar pra frente), sempre
+// com o link do vendedor. Com o preço oculto, a mensagem e o link vão sem
+// preço (o link ganha o "&zero").
+const ICONE_COMPARTILHAR = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"/><line x1="15.4" y1="6.5" x2="8.6" y2="10.5"/></svg>';
+
+function pegarItemDaUrl() {
+  const item = new URLSearchParams(window.location.search).get("item");
+  return item ? String(item).trim() : null;
+}
+
+function linkDoItem(codigo) {
+  const base = window.location.origin + window.location.pathname;
+  const slug = pegarSlugDaUrl();
+  return `${base}?v=${encodeURIComponent(slug)}&item=${encodeURIComponent(codigo)}${precoOculto() ? "&zero" : ""}`;
+}
+
+function textoCompartilharItem(item) {
+  // Formato pedido pelo Leonardo (18/12/2026). No WhatsApp, *texto* sai em
+  // negrito e _texto_ em itálico.
+  const linhas = [`*${item.descricao}*${item.codigo_barras ? ` _${item.codigo_barras}_` : ""}`];
+  if (!precoOculto()) linhas.push(`➡️ *_Por apenas: ${formatarPreco(item.preco)}_* 💥`);
+  linhas.push(`🛒 _Veja no catálogo:_ ${linkDoItem(item.codigo)}`);
+  return linhas.join("\n");
+}
+
+async function copiarTexto(texto) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(texto);
+      return true;
+    }
+  } catch (erro) { /* tenta o jeito antigo abaixo */ }
+  try {
+    const campo = document.createElement("textarea");
+    campo.value = texto;
+    campo.setAttribute("readonly", "");
+    campo.style.position = "fixed";
+    campo.style.opacity = "0";
+    document.body.appendChild(campo);
+    campo.select();
+    const ok = document.execCommand("copy");
+    campo.remove();
+    return ok;
+  } catch (erro) {
+    return false;
+  }
+}
+
+async function compartilharItem(codigo) {
+  const item = TODOS_ITENS.find((i) => String(i.codigo) === String(codigo));
+  if (!item) return;
+  const texto = textoCompartilharItem(item);
+
+  // No celular abre a tela de compartilhar do próprio aparelho (escolhe
+  // WhatsApp e o contato/grupo). No computador só copia o texto.
+  const ehCelular = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+  if (ehCelular && navigator.share) {
+    try {
+      await navigator.share({ text: texto });
+      return;
+    } catch (erro) {
+      if (erro && erro.name === "AbortError") return; // desistiu de compartilhar
+      // Outro erro: cai pra copiar o texto abaixo
+    }
+  }
+  const copiou = await copiarTexto(texto);
+  mostrarAvisoVendedor(
+    copiou ? "Produto copiado! Agora é só colar no WhatsApp." : "Seu link: " + linkDoItem(item.codigo),
+    copiou ? 2600 : 8000
+  );
+}
+
+// Abriu um link de produto (?item=): já escolhe o grupo e a aba do produto.
+// Devolve o item achado (ou null se ele não estiver mais na oferta).
+function prepararItemCompartilhado() {
+  const codigo = pegarItemDaUrl();
+  if (!codigo) return null;
+  const item = TODOS_ITENS.find((i) => String(i.codigo) === codigo);
+  if (!item) return null;
+  GRUPO_ATIVO = grupoDaCategoria(item.categoria);
+  CATEGORIA_ATIVA = item.categoria;
+  renderizarAbasGrupo();
+  return item;
+}
+
+// Depois que a lista já está na tela: rola até o produto e destaca por uns
+// segundos. Se o produto saiu da oferta (ou está oculto), só avisa.
+function mostrarItemCompartilhado(item) {
+  if (!pegarItemDaUrl()) return;
+  if (!item) {
+    mostrarAvisoVendedor("Esse produto não está mais na oferta. Veja os outros!", 4500);
+    return;
+  }
+  const card = Array.from(document.querySelectorAll("#lista-itens .item-card"))
+    .find((el) => el.dataset.itemCodigo === String(item.codigo));
+  if (!card) return;
+  // A barra de abas foi desenhada com a tela ainda escondida (não dava pra
+  // medir): agora que aparece, desliza até a aba do produto.
+  centralizarAbaAtiva(document.getElementById("categoria-tabs"));
+  setTimeout(() => {
+    card.scrollIntoView({ behavior: "smooth", block: "center" });
+    card.classList.add("item-destaque");
+    setTimeout(() => card.classList.remove("item-destaque"), 4000);
+  }, 300);
+}
+
 // ---------------- BOOT ----------------
 async function iniciar() {
   PRECO_OCULTO_LINK = new URLSearchParams(window.location.search).has("zero");
@@ -1951,6 +2070,8 @@ async function iniciar() {
   renderizarAbasGrupo();
   // Primeira categoria com item do grupo já abre selecionada (sem aba "Todos").
   CATEGORIA_ATIVA = categoriasDoGrupo(GRUPO_ATIVO)[0] || null;
+  // Link de um produto compartilhado (?item=): abre já na aba dele.
+  const itemCompartilhado = prepararItemCompartilhado();
   {
     // Na tela mostra só os dias, pra caber bem na barra em celulares pequenos.
     // No PDF/Imagem gerados continua saindo o texto completo de sempre.
@@ -1983,6 +2104,7 @@ async function iniciar() {
   renderizarItens();
   atualizarRodape();
   mostrarEstado("app");
+  mostrarItemCompartilhado(itemCompartilhado);
 
   verificarPerguntaEnvio();
 
@@ -2426,7 +2548,13 @@ function mostrarAvisoVendedor(texto, ms = 2600) {
 // O link copiado é o MESMO link que o cliente usa (o link normal do
 // vendedor, com o ?v= dele) — não existe link especial de vendedor.
 function linkDoVendedor() {
-  return window.location.href.split("#")[0];
+  // Se o vendedor abriu um link de produto (?item=), o link dele não leva
+  // esse produto junto — volta a ser o link normal do catálogo.
+  const url = new URL(window.location.href.split("#")[0]);
+  if (!url.searchParams.has("item")) return url.href;
+  url.searchParams.delete("item");
+  // URLSearchParams escreve "zero=" no lugar de "zero": devolve como era.
+  return url.href.replace(/([?&])zero=(?=&|$)/, "$1zero");
 }
 
 async function copiarLinkDoVendedor() {

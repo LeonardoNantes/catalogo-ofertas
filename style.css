@@ -304,6 +304,27 @@ button { font-family: inherit; cursor: pointer; }
   transition: box-shadow 0.15s;
 }
 .item-interesse-pill:active { box-shadow: 0 2px 8px rgba(14,107,84,0.25); }
+
+/* Compartilhar o produto (18/12/2026): botão redondo ao lado do "Tenho interesse" */
+.item-acao-direita { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.item-compartilhar {
+  width: 30px; height: 30px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(14,107,84,0.35);
+  background: #FFFFFF; color: #0E6B54;
+  display: flex; align-items: center; justify-content: center;
+  padding: 0; flex-shrink: 0;
+  cursor: pointer;
+  transition: box-shadow 0.15s;
+}
+.item-compartilhar:active { box-shadow: 0 2px 8px rgba(14,107,84,0.25); }
+
+/* Produto aberto por um link compartilhado: brilha por uns segundos */
+.item-card.item-destaque { animation: item-destaque-brilho 1.3s ease-in-out 3; }
+@keyframes item-destaque-brilho {
+  0%, 100% { box-shadow: 0 2px 10px rgba(32,31,28,0.07); }
+  50% { box-shadow: 0 0 0 3px #0E6B54, 0 6px 18px rgba(14,107,84,0.35); }
+}
 .item-qty {
   display: flex; align-items: center; gap: 8px;
   background: #F0EEE6; border-radius: 100px; padding: 3px;
