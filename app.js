@@ -1916,7 +1916,8 @@ function textoCompartilharItem(item) {
   // negrito, _texto_ em itálico e "> " no começo da linha vira a barra
   // lateral de citação (só na linha do nome, como no modelo dele).
   const linhas = [`> *${item.descricao}*${item.codigo_barras ? ` _${item.codigo_barras}_` : ""}`];
-  if (!precoOculto()) linhas.push(`➡️ *_Por apenas: ${formatarPreco(item.preco)}_* 💥`);
+  if (!precoOculto()) linhas.push(`➡️ *_Por apenas: R$${formatarPrecoSemPrefixo(item.preco)}_* 💥`);
+  linhas.push(""); // linha em branco antes do link
   linhas.push(`🛒 _Veja no catálogo:_ ${linkDoItem(item.codigo)}`);
   return linhas.join("\n");
 }
