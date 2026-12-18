@@ -1913,8 +1913,9 @@ function linkDoItem(codigo) {
 
 function textoCompartilharItem(item) {
   // Formato pedido pelo Leonardo (18/12/2026). No WhatsApp, *texto* sai em
-  // negrito e _texto_ em itálico.
-  const linhas = [`*${item.descricao}*${item.codigo_barras ? ` _${item.codigo_barras}_` : ""}`];
+  // negrito, _texto_ em itálico e "> " no começo da linha vira a barra
+  // lateral de citação (só na linha do nome, como no modelo dele).
+  const linhas = [`> *${item.descricao}*${item.codigo_barras ? ` _${item.codigo_barras}_` : ""}`];
   if (!precoOculto()) linhas.push(`➡️ *_Por apenas: ${formatarPreco(item.preco)}_* 💥`);
   linhas.push(`🛒 _Veja no catálogo:_ ${linkDoItem(item.codigo)}`);
   return linhas.join("\n");
