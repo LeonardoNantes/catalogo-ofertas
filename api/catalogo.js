@@ -25,7 +25,7 @@ const SUPABASE_URL = "https://eubbzefshftafjjcirna.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_GZ-duizLJSQSVcdYejzWGQ_wdNUu8vA";
 
 const OG_DESC_PADRAO = "Facilite suas compras com o Catálogo Ofertas da Semana!";
-const OG_IMAGEM_PADRAO = "https://catalogo-ofertas-ecru.vercel.app/assets/og-capa-ofertas-semana.jpg";
+const OG_IMAGEM_PADRAO = "https://catalogo-ofertas-ecru.vercel.app/assets/ofertasdasemana-0127-link.jpg";
 
 const fs = require("fs");
 const path = require("path");
